@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RASAN Remote Console</title>
+<link rel="stylesheet" href="tjl.css">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--text-primary); font-family: "Cairo", system-ui, sans-serif; font-size: var(--tjl-type-ui-body); line-height: 1.5; }
+button { font-family: inherit; }
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: var(--tjl-type-ui-meta); color: var(--text-secondary); }
+.app { max-inline-size: 1480px; margin-inline: auto; padding: var(--tjl-space-3); display: grid; gap: var(--tjl-space-3); }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tjl-space-3) var(--tjl-space-5); }
+.brand { display: flex; align-items: center; gap: var(--tjl-space-3); }
+.brand img { block-size: 20px; inline-size: auto; display: block; }
+[data-theme="dark"] .logo-light, [data-theme="light"] .logo-dark { display: none; }
+.brand .name { font-weight: 700; font-size: var(--tjl-type-ui-section-title); }
+.brand .sub { color: var(--text-secondary); font-size: var(--tjl-type-ui-label); padding-inline-start: var(--tjl-space-3); border-inline-start: 1px solid var(--border); }
+.chips { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: var(--tjl-space-4); }
+.chip { display: grid; gap: 2px; justify-items: start; }
+.chip .cap { font-size: var(--tjl-type-ui-meta); color: var(--text-secondary); }
+
+/* demo bar */
+.demo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tjl-space-3) var(--tjl-space-4); padding: var(--tjl-space-2) var(--tjl-space-3); border: 1px dashed var(--border); border-radius: var(--tjl-radius-lg); background: var(--background-subtle); }
+.demo .tag { font-weight: 600; font-size: var(--tjl-type-ui-label); color: var(--text-primary); }
+.demo .note { color: var(--text-secondary); font-size: var(--tjl-type-ui-label); flex: 1 1 18rem; }
+.demo .grp { display: flex; align-items: center; gap: var(--tjl-space-2); }
+.demo .grp > span { font-size: var(--tjl-type-ui-meta); color: var(--text-secondary); }
+
+/* layout */
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--tjl-space-3); align-items: stretch; }
+.shell { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--tjl-space-3); align-items: start; }
+.side { display: grid; gap: var(--tjl-space-3); align-content: start; min-inline-size: 0; }
+.link { font-size: var(--tjl-type-ui-label); grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.link .tjl-readout__item { padding-inline: var(--tjl-space-2); }
+.link .tjl-readout__value { font-size: var(--tjl-type-ui-label); font-weight: 600; }
+.stage { display: grid; gap: var(--tjl-space-3); min-inline-size: 0; }
+.tabs { justify-self: start; }
+.tabpanel { display: grid; gap: var(--tjl-space-3); }
+.tabpanel[hidden] { display: none; }
+.syshead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--tjl-space-1) var(--tjl-space-3); }
+.syshead h2 { margin: 0; font-size: var(--tjl-type-ui-section-title); font-weight: 600; }
+.sysgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tjl-space-3); }
+.vehicle { display: grid; gap: var(--tjl-space-3); }
+@media (max-width: 1100px) { .v-engine, .v-speed, .v-coolant, .v-load, .v-air, .v-sens { grid-column: 1 / -1; grid-row: auto; } .shell { grid-template-columns: minmax(0, 1fr); } .camera { position: static; } .sysgrid { grid-template-columns: minmax(0, 1fr); } }
+
+.tjl-panel__body { gap: var(--tjl-space-3); }
+.cap { font-size: var(--tjl-type-ui-meta); color: var(--text-secondary); }
+.eyebrow { font-size: var(--tjl-type-ui-meta); font-weight: 600; color: var(--text-secondary); }
+
+/* camera placeholder */
+.cam { position: relative; aspect-ratio: 4 / 3; max-block-size: 20rem; inline-size: 100%; margin-inline: auto; border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-lg); background: var(--background-subtle); display: grid; place-items: center; overflow: hidden; }
+.cam svg.road { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; color: var(--border); }
+.cam .msg { position: relative; display: grid; gap: var(--tjl-space-1); justify-items: center; text-align: center; padding: var(--tjl-space-3) var(--tjl-space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-lg); }
+.cam .msg b { font-weight: 600; }
+.cam .src { position: absolute; inset-inline-start: var(--tjl-space-2); inset-block-end: var(--tjl-space-2); }
+kbd { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: var(--tjl-type-ui-meta); padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--tjl-radius-sm); background: var(--surface-raised); color: var(--text-primary); }
+
+/* rig */
+.wheelbox { display: grid; justify-items: center; gap: var(--tjl-space-1); }
+.wheel { inline-size: 9.5rem; block-size: 9.5rem; color: var(--text-secondary); }
+.wheel .rot { transform-origin: 100px 100px; }
+.angle { font-size: var(--tjl-type-ui-kpi-secondary); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.pedals { display: flex; justify-content: center; gap: var(--tjl-space-8); }
+.pedal { display: grid; justify-items: center; gap: var(--tjl-space-1); }
+.track { position: relative; inline-size: 2.25rem; block-size: 5.5rem; border: 1px solid var(--border); border-radius: var(--tjl-radius-md); background: var(--background-subtle); overflow: hidden; }
+.track i { position: absolute; inset-inline: 0; inset-block-end: 0; block-size: 0%; background: var(--accent-ink); }
+.pedal b { font-size: var(--tjl-type-ui-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* commanded speeds */
+.cmd { display: grid; gap: var(--tjl-space-2); padding-block-end: var(--tjl-space-3); border-bottom: 1px solid var(--border-subtle); }
+.cmd:last-child { border-bottom: 0; padding-block-end: 0; }
+.cmd .hd { display: flex; align-items: baseline; justify-content: space-between; gap: var(--tjl-space-2); }
+.fig { display: flex; align-items: baseline; gap: var(--tjl-space-2); }
+.num { font-size: var(--tjl-type-ui-kpi); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.unit { font-size: var(--tjl-type-ui-label); color: var(--text-secondary); font-weight: 500; }
+.cmd .ft { display: flex; align-items: center; justify-content: space-between; gap: var(--tjl-space-2); }
+.bar { block-size: 6px; border-radius: var(--tjl-radius-pill); background: var(--background-subtle); border: 1px solid var(--border-subtle); overflow: hidden; }
+.bar i { display: block; block-size: 100%; inline-size: 0%; background: var(--accent-ink); }
+
+/* vehicle data */
+.vhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tjl-space-2) var(--tjl-space-4); }
+.vhead h2 { margin: 0; font-size: var(--tjl-type-ui-section-title); font-weight: 600; }
+.vhead .spacer { flex: 1; }
+.vgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--tjl-space-3); }
+.v-engine { grid-column: span 8; grid-row: span 2; }
+.v-speed, .v-coolant { grid-column: span 4; }
+.v-load, .v-air, .v-sens { grid-column: span 4; }
+.minis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rrow { grid-template-columns: 1fr auto; } .rrow .bar { grid-column: 1 / -1; }
+.rrow { padding-block: var(--tjl-space-1); }
+.chart { min-block-size: 6rem; }
+.num { font-size: var(--tjl-type-ui-kpi-secondary); }
+.vehicle[data-car="stale"] .live { opacity: 0.55; }
+.chart { position: relative; flex: 1; min-block-size: 8.5rem; border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-lg); background: var(--background-subtle); }
+.chart svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.chart .grid-l { stroke: var(--chart-grid); stroke-dasharray: 2 4; }
+.chart .line { fill: none; stroke: var(--chart-primary); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.chart .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-secondary); font-size: var(--tjl-type-ui-label); }
+.chart .ymax, .chart .ymin { position: absolute; inset-inline-start: var(--tjl-space-2); font-size: var(--tjl-type-ui-meta); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.chart .ymax { inset-block-start: var(--tjl-space-1); } .chart .ymin { inset-block-end: var(--tjl-space-1); }
+.rows { display: grid; }
+.rrow { display: grid; grid-template-columns: minmax(5.5rem, 1fr) 4.5rem 2fr; align-items: center; gap: var(--tjl-space-3); padding-block: var(--tjl-space-2); border-bottom: 1px solid var(--border-subtle); }
+.rrow:last-child { border-bottom: 0; }
+.rrow .v { text-align: end; font-weight: 600; font-variant-numeric: tabular-nums; }
+.minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--tjl-space-3) var(--tjl-space-4); }
+.mini .l { font-size: var(--tjl-type-ui-meta); font-weight: 500; color: var(--text-secondary); }
+.mini .x { font-size: var(--tjl-type-ui-section-title); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mini .x small { font-size: var(--tjl-type-ui-meta); font-weight: 500; color: var(--text-secondary); }
+.warn { display: flex; align-items: center; gap: var(--tjl-space-2); color: var(--text-secondary); font-size: var(--tjl-type-ui-label); }
+.warn svg { inline-size: 14px; block-size: 14px; flex-shrink: 0; }
+
+.cam img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: var(--background-subtle); }
+body[data-mode="live"] .demo-only, body[data-mode="demo"] .real-only { display: none !important; }
+.lost { position: fixed; inset: 0; display: grid; place-items: center; background: color-mix(in oklab, var(--background) 82%, transparent); z-index: 10; }
+.lost[hidden] { display: none; }
+.lost > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--tjl-radius-lg); padding: var(--tjl-space-5); display: grid; gap: var(--tjl-space-2); max-inline-size: 28rem; }
+/* hints */
+.hints { display: flex; flex-wrap: wrap; gap: var(--tjl-space-2) var(--tjl-space-3); color: var(--text-secondary); font-size: var(--tjl-type-ui-label); padding-block-start: var(--tjl-space-2); border-top: 1px solid var(--border-subtle); }
+.hints span { display: inline-flex; align-items: center; gap: var(--tjl-space-1-5); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .track i, .bar i { transition: inline-size var(--tjl-duration-base) var(--tjl-ease-out), block-size var(--tjl-duration-base) var(--tjl-ease-out); }
+  .live { transition: opacity var(--tjl-duration-slow) var(--tjl-ease-soft); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <img class="logo-dark" src="logo/tjl-mark-mint.svg" alt="TJL">
+      <img class="logo-light" src="logo/tjl-mark-graphite.svg" alt="TJL">
+      <span class="name">RASAN</span>
+      <span class="sub" data-i18n="console">Remote console</span>
+    </div>
+    <div class="chips">
+      <div class="chip"><span class="cap" data-i18n="controller">Controller</span><span id="chipController"></span></div>
+      <div class="chip"><span class="cap" data-i18n="transmitter">Transmitter</span><span id="chipTx"></span></div>
+      <div class="chip"><span class="cap" data-i18n="carData">Car data</span><span id="chipCar" aria-live="polite"></span></div>
+    </div>
+  </header>
+
+  <div class="demo" role="group" aria-label="Console">
+    <span class="tag" id="modeTag">Console</span>
+    <span class="note" id="modeNote"></span>
+    <div class="grp demo-only"><span data-i18n="carState">Car data</span>
+      <div class="tjl-segmented" id="segCar">
+        <button type="button" data-v="live" aria-pressed="true" data-i18n="sLive">Live</button>
+        <button type="button" data-v="stale" aria-pressed="false" data-i18n="sStale">Stale</button>
+        <button type="button" data-v="none" aria-pressed="false" data-i18n="sNone">None</button>
+      </div></div>
+    <div class="grp"><span data-i18n="theme">Theme</span>
+      <div class="tjl-segmented" id="segTheme">
+        <button type="button" data-v="dark" aria-pressed="true" data-i18n="dark">Dark</button>
+        <button type="button" data-v="light" aria-pressed="false" data-i18n="light">Light</button>
+      </div></div>
+    <div class="grp"><span data-i18n="lang">Language</span>
+      <div class="tjl-segmented" id="segLang">
+        <button type="button" data-v="en" aria-pressed="true">EN</button>
+        <button type="button" data-v="ar" aria-pressed="false">عربي</button>
+      </div></div>
+    <button type="button" class="tjl-button tjl-button--secondary tjl-button--sm demo-only" id="btnPause" data-i18n="pause">Pause drive</button>
+    <button type="button" class="tjl-button tjl-button--secondary tjl-button--sm real-only" id="btnQuit" data-i18n="quit">Quit</button>
+  </div>
+
+  <main class="shell">
+    <div class="side">
+    <section class="tjl-panel camera" aria-labelledby="hCam">
+      <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="eye"></span><h2 class="tjl-panel__title" id="hCam" data-i18n="camera">Camera feed</h2><span class="tjl-panel__meta mono">640 × 480</span></header>
+      <div class="tjl-panel__body">
+        <div class="cam">
+          <svg class="road" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path d="M0 170 H400" stroke="currentColor" fill="none" stroke-width="1"/><path d="M200 170 L40 300 M200 170 L360 300" stroke="currentColor" fill="none" stroke-width="2"/><path d="M200 175 V190 M200 205 V235 M200 250 V300" stroke="currentColor" fill="none" stroke-width="3" stroke-dasharray="1 0"/></svg>
+          <img id="camImg" alt="" hidden>
+          <div class="msg" id="camMsg"><b id="camTitle" data-i18n="noCam">No camera in demo mode</b><span class="cap" id="camSub" data-i18n="noCamSub">The live picture from the vehicle appears here.</span></div>
+          <span class="src mono" id="camSrc"></span>
+        </div>
+        <div class="cap"><kbd>V</kbd> <span data-i18n="nextCam">next camera</span></div>
+      </div>
+    </section>
+    <ul class="tjl-readout link" aria-label="Link">
+      <li class="tjl-readout__item"><span class="tjl-readout__label" data-i18n="lLevel">Level</span><span class="tjl-readout__value" id="lLevel">3</span></li>
+      <li class="tjl-readout__item"><span class="tjl-readout__label" data-i18n="lAir">Airtime</span><span class="tjl-readout__value" id="lAir"></span></li>
+      <li class="tjl-readout__item"><span class="tjl-readout__label" data-i18n="lInt">Interval</span><span class="tjl-readout__value" id="lInt"></span></li>
+      <li class="tjl-readout__item"><span class="tjl-readout__label" data-i18n="lHb">Heartbeat</span><span class="tjl-readout__value" id="lHb"></span></li>
+      <li class="tjl-readout__item"><span class="tjl-readout__label" data-i18n="lLast">Last send</span><span class="tjl-readout__value" id="lLast"></span></li>
+    </ul>
+    <div class="hints" id="hints"></div>
+    </div>
+
+
+    <div class="stage">
+      <div class="tjl-segmented tabs" id="segTab" role="group" aria-label="Screen">
+        <button type="button" data-v="car" aria-pressed="true" aria-controls="tabCar" data-i18n="tabCar">Car</button>
+        <button type="button" data-v="sys" aria-pressed="false" aria-controls="tabSys" data-i18n="tabSys">Car control</button>
+      </div>
+      <div id="tabCar" class="tabpanel">
+    <section class="vehicle" id="vehicle" data-car="live" aria-labelledby="hVeh">
+      <div class="vhead">
+        <h2 id="hVeh" data-i18n="vehicle">Vehicle data</h2>
+        <span class="tjl-basis" id="vBasis" data-basis="measured"></span>
+        <span class="cap" id="vFresh"></span>
+        <span class="spacer"></span>
+        <span class="warn"><span data-icon="info"></span><span data-i18n="notSafety">Not a safety signal. Values can be seconds old or missing.</span></span>
+      </div>
+
+      <div class="vgrid">
+        <section class="tjl-panel v-engine" aria-labelledby="hEng">
+          <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="gauge"></span><h2 class="tjl-panel__title" id="hEng" data-i18n="engine">Engine speed</h2><span class="tjl-panel__meta mono">PID 0x0C</span></header>
+          <div class="tjl-panel__body">
+            <div class="hd" style="display:flex;justify-content:space-between;align-items:baseline;gap:var(--tjl-space-3)">
+              <div class="fig live"><span class="num" id="rpm">—</span><span class="unit" data-i18n="rpm">rpm</span></div>
+              <span class="cap" data-i18n="last60">Last 60 radio frames</span>
+            </div>
+            <div class="chart live">
+              <svg viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">
+                <line class="grid-l" x1="0" x2="600" y1="35" y2="35"/><line class="grid-l" x1="0" x2="600" y1="70" y2="70"/><line class="grid-l" x1="0" x2="600" y1="105" y2="105"/>
+                <path class="line" id="rpmLine" d=""/>
+              </svg>
+              <span class="ymax" id="rpmMax"></span><span class="ymin" id="rpmMin"></span>
+              <div class="empty" id="rpmEmpty" data-i18n="waiting">Waiting for the car</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tjl-panel v-speed" aria-labelledby="hSpd">
+          <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="car"></span><h2 class="tjl-panel__title" id="hSpd" data-i18n="vspeed">Vehicle speed</h2><span class="tjl-panel__meta mono">PID 0x0D</span></header>
+          <div class="tjl-panel__body"><div class="fig live"><span class="num" id="vs">—</span><span class="unit" data-i18n="kmh">km/h</span></div></div>
+        </section>
+
+        <section class="tjl-panel v-coolant" aria-labelledby="hCl">
+          <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="thermometer"></span><h2 class="tjl-panel__title" id="hCl" data-i18n="coolant">Coolant</h2><span class="tjl-panel__meta mono">PID 0x05</span></header>
+          <div class="tjl-panel__body"><div class="fig live"><span class="num" id="cool">—</span><span class="unit">°C</span></div><div class="bar live"><i id="coolBar"></i></div></div>
+        </section>
+
+        <section class="tjl-panel v-load" aria-labelledby="hLd">
+          <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="sliders-horizontal"></span><h2 class="tjl-panel__title" id="hLd" data-i18n="loadGrp">Throttle and load</h2></header>
+          <div class="tjl-panel__body"><div class="rows live" id="rowsLoad"></div></div>
+        </section>
+
+        <section class="tjl-panel v-air" aria-labelledby="hAir">
+          <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="wind"></span><h2 class="tjl-panel__title" id="hAir" data-i18n="airGrp">Air and fuel</h2></header>
+          <div class="tjl-panel__body"><div class="minis live" id="minisAir"></div></div>
+        </section>
+
+        <section class="tjl-panel v-sens" aria-labelledby="hSn">
+          <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="zap"></span><h2 class="tjl-panel__title" id="hSn" data-i18n="sensGrp">Sensors and supply</h2></header>
+          <div class="tjl-panel__body"><div class="minis live" id="minisSens"></div></div>
+        </section>
+      </div>
+    </section>
+      </div>
+      <div id="tabSys" class="tabpanel" hidden>
+        <div class="syshead"><h2 data-i18n="sysTitle">Car control</h2><span class="cap" data-i18n="sysSub">The steering rig and pedals, as this console sees them.</span></div>
+        <div class="sysgrid">
+    <section class="tjl-panel rig" aria-labelledby="hRig">
+      <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="circle-dot"></span><h2 class="tjl-panel__title" id="hRig" data-i18n="rig">Rig, estimated</h2><span class="tjl-basis" data-basis="estimated" data-i18n="estimated">Estimated</span></header>
+      <div class="tjl-panel__body">
+        <div class="wheelbox">
+          <svg class="wheel" viewBox="0 0 200 200" aria-hidden="true">
+            <path d="M100 6 l-6 -10 h12 z" fill="var(--accent-ink)" transform="translate(0 6)"/>
+            <g class="rot" id="wheelRot">
+              <circle cx="100" cy="100" r="78" fill="none" stroke="currentColor" stroke-width="10"/>
+              <path d="M24 108 H176 M100 112 V176" stroke="currentColor" stroke-width="10" stroke-linecap="round" fill="none"/>
+              <circle cx="100" cy="100" r="18" fill="var(--surface)" stroke="currentColor" stroke-width="6"/>
+              <circle cx="100" cy="22" r="7" fill="var(--accent-ink)"/>
+            </g>
+          </svg>
+          <div class="angle" id="angle">0°</div>
+          <div class="cap" id="angleSide"></div>
+        </div>
+        <div class="pedals">
+          <div class="pedal"><div class="track"><i id="padBrake"></i></div><span class="eyebrow" data-i18n="brake">Brake</span><b id="padBrakeV">0%</b></div>
+          <div class="pedal"><div class="track"><i id="padFuel"></i></div><span class="eyebrow" data-i18n="fuel">Fuel</span><b id="padFuelV">0%</b></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tjl-panel speeds" aria-labelledby="hSp">
+      <header class="tjl-panel__head"><span class="tjl-panel__icon" data-icon="sliders-horizontal"></span><h2 class="tjl-panel__title" id="hSp" data-i18n="speeds">Steering and pedals</h2></header>
+      <div class="tjl-panel__body">
+        <div class="cmd">
+          <div class="hd"><span class="eyebrow" data-i18n="steerMotor">Steering motor, commanded</span><span class="mono" id="setSteer"></span></div>
+          <div class="fig"><span class="num" id="stepsV">0</span><span class="unit" data-i18n="stepsUnit">steps/s</span><span class="unit" id="degs"></span></div>
+          <div class="bar"><i id="stepsBar"></i></div>
+          <div class="ft"><span class="cap" id="stepsLvl"></span><span id="stepsState"></span></div>
+        </div>
+        <div class="cmd">
+          <div class="hd"><span class="eyebrow" data-i18n="fuelObd">Fuel, throttle from the car</span><span class="mono">PID 0x11</span></div>
+          <div class="fig live"><span class="num" id="fuelV">—</span><span class="unit">%</span></div>
+          <div class="bar live"><i id="fuelBar"></i></div>
+          <div class="ft"><span class="cap" id="fuelLvl"></span><span class="tjl-basis" id="fuelBasis" data-basis="measured" data-i18n="measured">Measured</span></div>
+        </div>
+        <div class="cmd">
+          <div class="hd"><span class="eyebrow" data-i18n="brakeObd">Brake, from the speed drop</span><span class="mono">PID 0x0D</span></div>
+          <div class="fig live"><span class="num" id="brakeV">—</span><span class="unit" data-i18n="decelUnit">km/h per s</span></div>
+          <div class="bar live"><i id="brakeBar"></i></div>
+          <div class="ft"><span class="cap" id="brakeLvl"></span><span class="tjl-basis" id="brakeBasis" data-basis="derived" data-i18n="derived">Derived</span></div>
+        </div>
+      </div>
+    </section>
+
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+</div>
+
+<div class="lost" id="lost" hidden><div><b id="lostTitle"></b><span class="cap" id="lostSub"></span></div></div>
+<script>
+const ICONS = {"eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/> <circle cx=\"12\" cy=\"12\" r=\"3\"/>", "circle-dot": "<circle cx=\"12\" cy=\"12\" r=\"10\"/> <circle cx=\"12\" cy=\"12\" r=\"1\"/>", "sliders-horizontal": "<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/> <line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/> <line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/> <line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/> <line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/> <line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/> <line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/> <line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/> <line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/>", "info": "<circle cx=\"12\" cy=\"12\" r=\"10\"/> <path d=\"M12 16v-4\"/> <path d=\"M12 8h.01\"/>", "gauge": "<path d=\"m12 14 4-4\"/> <path d=\"M3.34 19a10 10 0 1 1 17.32 0\"/>", "car": "<path d=\"M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2\"/> <circle cx=\"7\" cy=\"17\" r=\"2\"/> <path d=\"M9 17h6\"/> <circle cx=\"17\" cy=\"17\" r=\"2\"/>", "thermometer": "<path d=\"M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z\"/>", "wind": "<path d=\"M12.8 19.6A2 2 0 1 0 14 16H2\"/> <path d=\"M17.5 8a2.5 2.5 0 1 1 2 4H2\"/> <path d=\"M9.8 4.4A2 2 0 1 1 11 8H2\"/>", "zap": "<path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\"/>", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\"/> <path d=\"m9 12 2 2 4-4\"/>", "circle-dashed": "<path d=\"M10.1 2.182a10 10 0 0 1 3.8 0\"/> <path d=\"M13.9 21.818a10 10 0 0 1-3.8 0\"/> <path d=\"M17.609 3.721a10 10 0 0 1 2.69 2.7\"/> <path d=\"M2.182 13.9a10 10 0 0 1 0-3.8\"/> <path d=\"M20.279 17.609a10 10 0 0 1-2.7 2.69\"/> <path d=\"M21.818 10.1a10 10 0 0 1 0 3.8\"/> <path d=\"M3.721 6.391a10 10 0 0 1 2.7-2.69\"/> <path d=\"M6.391 20.279a10 10 0 0 1-2.69-2.7\"/>", "circle-minus": "<circle cx=\"12\" cy=\"12\" r=\"10\"/> <path d=\"M8 12h8\"/>", "triangle-alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/> <path d=\"M12 9v4\"/> <path d=\"M12 17h.01\"/>", "activity": "<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\"/>", "arrow-up": "<path d=\"m5 12 7-7 7 7\"/> <path d=\"M12 19V5\"/>", "arrow-down": "<path d=\"M12 5v14\"/> <path d=\"m19 12-7 7-7-7\"/>"};
+const svg = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = svg(el.dataset.icon); });
+const el = id => document.getElementById(id);
+const DASH = '—';
+const STALE_S = 15;
+
+/* ---------- words ---------- */
+const T = {
+  en: { tabCar:'Car', tabSys:'Car control', sysTitle:'Car control', sysSub:'The steering rig and pedals, as this console sees them.', console:'Remote console',
+    tagConsole:'Console', tagDemo:'Demo',
+    noteLive:'The controller, the transmitter and the camera are optional. Missing values show as a dash.',
+    noteDemo:'No gamepad, transmitter or car unit is needed. Every value on this screen is illustrative.',
+    carState:'Car data', sLive:'Live', sStale:'Stale', sNone:'None', theme:'Theme', dark:'Dark', light:'Light', lang:'Language',
+    pause:'Pause drive', resume:'Resume drive', quit:'Quit',
+    controller:'Controller', transmitter:'Transmitter', carData:'Car data',
+    camera:'Camera feed', noCam:'No camera', noCamDemo:'No camera in demo mode', noCamSub:'The live picture from the vehicle appears here.',
+    camSrc:'Source', camNone:'none', nextCam:'next camera', camMissing:'No camera found', camOff:'Camera off',
+    rig:'Rig, estimated', estimated:'Wheel estimated, pedals from the car', brake:'Brake', fuel:'Fuel',
+    speeds:'Steering and pedals', steerMotor:'Steering motor, commanded', stepsUnit:'steps/s',
+    fuelObd:'Fuel, throttle from the car', brakeObd:'Brake, from the speed drop', decelUnit:'km/h per s', measured:'Measured', derived:'Derived',
+    braking:'Braking', notBraking:'Not braking', engLoad:'Engine load', noBrakePid:'OBD has no brake pedal signal',
+    actuator:'actuator', pushing:'pushing', releasing:'releasing', idle:'idle', pwm:'PWM',
+    lLevel:'Level', lAir:'Airtime', lInt:'Interval', lHb:'Heartbeat', lLast:'Last send',
+    vehicle:'Vehicle data', notSafety:'Not a safety signal. Values can be seconds old or missing.',
+    engine:'Engine speed', rpm:'rpm', last60:'Last 60 updates', waiting:'Waiting for the car', vspeed:'Vehicle speed', kmh:'km/h', coolant:'Coolant',
+    loadGrp:'Throttle and load', airGrp:'Air and fuel', sensGrp:'Sensors and supply',
+    throttle:'Throttle', relThrottle:'Rel. throttle', load:'Engine load', fuelLevel:'Fuel level',
+    manifold:'Manifold', intake:'Intake air', stft:'Short trim', ltft:'Long trim', timing:'Timing', absLoad:'Abs. load',
+    o2a:'O2 sensor 1', o2b:'O2 sensor 2', ambient:'Ambient', evap:'Evap purge', ecuV:'ECU voltage', obdV:'OBD supply',
+    stopped:'Stopped', left:'Left', right:'Right', setL:'SET L', ofLvl:' of 7', deg:'deg/s', centre:'centred', sideR:'right', sideL:'left',
+    notConnected:'Not connected', notNeeded:'Not needed', demoMode:'Demo mode', dryRun:'Dry run', resetting:'Resetting…', searchingTx:'Searching…',
+    carLive:'Car live', carStale:'Stale', carWaiting:'Waiting for the car', carNoBase:'No base station', carSearching:'Searching', carOff:'Off',
+    measuredBasis:'Measured over LoRa', staleBasis:'Last measured values', noneBasis:'No measurement',
+    detNoBase:'Join the TJL-RASAN Wi-Fi network, then check that http://192.168.4.1 opens.',
+    detSearching:'Looking for the data on the base station…', detWaiting:'The base station answers; no measurements yet.', detOff:'Car data is switched off.',
+    fresh:a=>`Last change ${a} s ago`, freshNone:'Waiting for the first update',
+    lostTitle:'The console is not running', lostSub:'Start rasan_console.py again, then reload this window.',
+    quitTitle:'Console stopped', quitSub:'A stop command was sent to the car. You can close this window.',
+    hints:[['L STICK','steer'],['RT / RB','fuel push / release'],['LT / LB','brake push / release'],['X / B','steer speed + / −'],['Y / A','pedal speed + / −'],['BACK','sequence / undo'],['START','protection'],['C / L3','recentre wheel'],['V','next camera'],['1 / 2','switch tab']] },
+  ar: { tabCar:'المركبة', tabSys:'التحكم بالمركبة', sysTitle:'التحكم بالمركبة', sysSub:'منظومة التوجيه والدواسات كما تراها هذه الوحدة.', console:'وحدة التحكم عن بُعد',
+    tagConsole:'الوحدة', tagDemo:'عرض تجريبي',
+    noteLive:'ذراع التحكم والمُرسِل والكاميرا اختيارية. تظهر القيم الغائبة بشرطة.',
+    noteDemo:'لا حاجة إلى ذراع تحكم أو مُرسِل أو وحدة مركبة. كل القيم توضيحية.',
+    carState:'بيانات المركبة', sLive:'مباشر', sStale:'قديمة', sNone:'لا شيء', theme:'المظهر', dark:'داكن', light:'فاتح', lang:'اللغة',
+    pause:'إيقاف القيادة', resume:'استئناف القيادة', quit:'خروج',
+    controller:'ذراع التحكم', transmitter:'المُرسِل', carData:'بيانات المركبة',
+    camera:'بث الكاميرا', noCam:'لا توجد كاميرا', noCamDemo:'لا توجد كاميرا في العرض التجريبي', noCamSub:'تظهر هنا الصورة المباشرة من المركبة.',
+    camSrc:'المصدر', camNone:'لا يوجد', nextCam:'الكاميرا التالية', camMissing:'لم يُعثر على كاميرا', camOff:'الكاميرا متوقفة',
+    rig:'المنظومة، تقديري', estimated:'العجلة تقديرية، الدواسات من المركبة', brake:'الفرامل', fuel:'الوقود',
+    speeds:'التوجيه والدواسات', steerMotor:'محرك التوجيه، مُرسَل', stepsUnit:'خطوة/ث',
+    fuelObd:'الوقود، الخانق من المركبة', brakeObd:'الفرامل، من انخفاض السرعة', decelUnit:'كم/س لكل ث', measured:'مُقاس', derived:'مشتق',
+    braking:'فرملة', notBraking:'لا فرملة', engLoad:'حمل المحرك', noBrakePid:'لا توجد إشارة دواسة فرامل في OBD',
+    actuator:'المشغّل', pushing:'دفع', releasing:'تحرير', idle:'خامل', pwm:'PWM',
+    lLevel:'المستوى', lAir:'زمن البث', lInt:'الفاصل', lHb:'نبضة الاتصال', lLast:'آخر إرسال',
+    vehicle:'بيانات المركبة', notSafety:'ليست إشارة أمان. قد تتأخر القيم ثوانيَ أو تغيب.',
+    engine:'سرعة المحرك', rpm:'د/د', last60:'آخر ٦٠ تحديثًا', waiting:'بانتظار المركبة', vspeed:'سرعة المركبة', kmh:'كم/س', coolant:'سائل التبريد',
+    loadGrp:'الخانق والحمل', airGrp:'الهواء والوقود', sensGrp:'الحسّاسات والتغذية',
+    throttle:'الخانق', relThrottle:'الخانق النسبي', load:'حمل المحرك', fuelLevel:'مستوى الوقود',
+    manifold:'المشعّب', intake:'هواء السحب', stft:'التعديل القصير', ltft:'التعديل الطويل', timing:'توقيت الإشعال', absLoad:'الحمل المطلق',
+    o2a:'حسّاس الأكسجين ١', o2b:'حسّاس الأكسجين ٢', ambient:'المحيط', evap:'تنقية التبخّر', ecuV:'جهد وحدة التحكم', obdV:'تغذية OBD',
+    stopped:'متوقف', left:'يسار', right:'يمين', setL:'ضبط م', ofLvl:' من ٧', deg:'درجة/ث', centre:'في المنتصف', sideR:'يمينًا', sideL:'يسارًا',
+    notConnected:'غير متصل', notNeeded:'غير مطلوب', demoMode:'وضع العرض التجريبي', dryRun:'تجريبي', resetting:'إعادة تشغيل…', searchingTx:'جارٍ البحث…',
+    carLive:'المركبة متصلة', carStale:'بيانات قديمة', carWaiting:'بانتظار المركبة', carNoBase:'لا توجد محطة قاعدة', carSearching:'جارٍ البحث', carOff:'متوقف',
+    measuredBasis:'مُقاس عبر LoRa', staleBasis:'آخر قيم مُقاسة', noneBasis:'لا قياس',
+    detNoBase:'اتصل بشبكة TJL-RASAN ثم تحقق من فتح http://192.168.4.1.',
+    detSearching:'جارٍ البحث عن البيانات في محطة القاعدة…', detWaiting:'محطة القاعدة تستجيب؛ لا قياسات بعد.', detOff:'بيانات المركبة متوقفة.',
+    fresh:a=>`آخر تغيّر قبل ${a} ث`, freshNone:'بانتظار أول تحديث',
+    lostTitle:'الوحدة لا تعمل', lostSub:'شغّل rasan_console.py من جديد ثم أعد تحميل هذه النافذة.',
+    quitTitle:'توقفت الوحدة', quitSub:'أُرسل أمر إيقاف إلى المركبة. يمكنك إغلاق هذه النافذة.',
+    hints:[['العصا اليسرى','توجيه'],['RT / RB','دفع / تحرير الوقود'],['LT / LB','دفع / تحرير الفرامل'],['X / B','سرعة التوجيه + / −'],['Y / A','سرعة الدواسات + / −'],['BACK','تسلسل / تراجع'],['START','حماية'],['C / L3','إعادة توسيط العجلة'],['V','الكاميرا التالية'],['1 / 2','تبديل التبويب']] }
+};
+const S = { tab:'car', lang:'en', theme:'dark', car:'live', paused:false };
+const t = k => T[S.lang][k];
+const locale = () => S.lang === 'ar' ? 'ar-SA-u-nu-arab' : 'en';
+const nf = (n, d=0) => new Intl.NumberFormat(locale(), { minimumFractionDigits:d, maximumFractionDigits:d, useGrouping:false }).format(n);
+const sec = S2 => S.lang === 'ar' ? 'ث' : 's';
+const chip = (state, icon, text, title='') => `<span class="tjl-status" data-state="${state}" ${title ? `title="${title.replace(/"/g,'&quot;')}"` : ''}>${svg(icon)}${text}</span>`;
+
+/* ---------- the data fields (same keys as base_station.py) ---------- */
+const LOAD_ROWS = [['throttle','throttle'],['relThrottle','rel_throttle'],['load','load'],['fuelLevel','fuel_level']];
+const AIR = [['manifold','manifold','kPa',0],['intake','intake_air','°C',0],['stft','stft','%',1],['ltft','ltft','%',1],['timing','timing','°',0],['absLoad','abs_load','%',0]];
+const SENS = [['o2a','o2_1','V',2],['o2b','o2_2','V',2],['ambient','ambient','°C',0],['evap','evap','%',0],['ecuV','ecu_v','V',1],['obdV','obd_v','V',1]];
+const KEYS = ['rpm','speed','coolant','throttle','rel_throttle','load','fuel_level','manifold','intake_air','stft','ltft','timing','abs_load','o2_1','o2_2','ambient','evap','ecu_v','obd_v'];
+
+/* ---------- where the numbers come from: the console, or a demo ---------- */
+let MODE = 'demo';       // 'demo' (illustrative, runs on its own) or 'live' (served by rasan_console.py)
+let ST = null;           // latest state from the console
+let missed = 0;          // polls in a row that failed
+let quitting = false;
+
+async function poll() {
+  try {
+    const r = await fetch('/api/state', { cache:'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    ST = await r.json(); missed = 0;
+    if (MODE !== 'live') setMode('live');
+  } catch (e) {
+    missed++;
+    if (MODE === 'live' && missed >= 5 && !quitting) showLost(t('lostTitle'), t('lostSub'));
+  }
+  if (MODE === 'live') { if (missed === 0) el('lost').hidden = true; setTimeout(poll, 200); }
+}
+function showLost(a, b) { el('lostTitle').textContent = a; el('lostSub').textContent = b; el('lost').hidden = false; }
+function setMode(m) {
+  MODE = m; document.body.dataset.mode = m; frames = []; lastUpdated = 0; decel = null;
+  if (m === 'demo') seedDemo();
+  applyStatic();
+}
+
+/* ---------- demo drive (illustrative, 30 s loop) ---------- */
+const ss = (a,b,x) => { const k = Math.min(1, Math.max(0, (x-a)/(b-a))); return k*k*(3-2*k); };
+const pFuel  = u => ss(3,9,u) * 0.62 - ss(14,18,u) * 0.62;
+const pBrake = u => ss(20,23,u) * 0.8 - ss(23,26,u) * 0.8;
+const wrap = tm => ((tm % 30) + 30) % 30;
+const angleAt = tm => 150 * Math.sin(2*Math.PI*tm/24);
+const STEP_RATE = [0, 667, 769, 909, 1111, 1429, 2000, 3333];
+let simT = 0, demoFrameAt = 0, demoLast = null;
+function demoValues(tm) {
+  const u = wrap(tm), pf = Math.max(0, pFuel(wrap(u-1.5))), pb = Math.max(0, pBrake(wrap(u-0.5)));
+  const v = Math.max(0, 6 + 80*pf - 55*pb), th = 12 + 70*Math.max(0, pFuel(u)), g = Math.max(0, pFuel(u));
+  return { rpm:820+v*27+60*Math.sin(tm*1.7), speed:v, coolant:88+3*Math.sin(tm/37), throttle:th, rel_throttle:th*0.62, load:18+62*g,
+    fuel_level:Math.max(0,54.1-tm*0.0004), manifold:32+55*g, intake_air:31+0.7*Math.sin(tm/19), stft:-1.6+2.2*Math.sin(tm*0.9),
+    ltft:1.2+0.2*Math.sin(tm/50), timing:11+v*0.12, abs_load:20+60*g, o2_1:0.45+0.35*Math.sin(tm*2.3), o2_2:0.62+0.08*Math.sin(tm*0.7),
+    ambient:29, evap:12+18*Math.max(0,Math.sin(tm/11)), ecu_v:14.1+0.2*Math.sin(tm/8), obd_v:13.9+0.1*Math.sin(tm/9) };
+}
+function seedDemo() {
+  frames = []; for (let i = 59; i >= 0; i--) { const at = (performance.now()/1000) - i*2.05; frames.push({ at, v: demoValues(simT - i*2.05) }); }
+  lastUpdated = frames[frames.length-1].at; demoLast = frames[frames.length-1]; demoFrameAt = performance.now()/1000;
+}
+function demoState() {
+  const now = performance.now()/1000, tm = simT, u = wrap(tm), ang = angleAt(tm), rate = 150*2*Math.PI/24*Math.cos(2*Math.PI*tm/24);
+  const f = Math.max(0, pFuel(u)), b = Math.max(0, pBrake(u)), df = f - (demoState.pf ?? f), db = b - (demoState.pb ?? b);
+  demoState.pf = f; demoState.pb = b;
+  const moving = Math.abs(rate) > 2, lvl = moving ? Math.min(7, Math.max(1, Math.round(Math.abs(rate)/6))) : 0;
+  const fm = Math.abs(df) > 0.00005, bm = Math.abs(db) > 0.00005;
+  let car;
+  if (S.car === 'none') car = { link:'online', error:'', endpoint:'demo', values:Object.fromEntries(KEYS.map(k => [k,null])), age_s:null, since_change:null, updated:0 };
+  else {
+    if (!S.paused && now - demoFrameAt >= 2.05) { demoFrameAt = now; demoLast = { at: now, v: demoValues(simT) }; }
+    const last = S.car === 'stale' ? { at: now - 20, v: (demoLast || frames[frames.length-1] || { v: demoValues(simT) }).v } : (demoLast || frames[frames.length-1]);
+    car = { link:'online', error:'', endpoint:'demo', values:last.v, age_s:null, since_change: now - last.at, updated: last.at };
+  }
+  return { controller:{ ok:true, name:t('demoMode') }, transmitter:{ state:'demo' },
+    cmd:{ st_dir: rate > 0 ? 1 : 0, st_level: lvl, steps_per_s: STEP_RATE[lvl], a1_level: fm ? 6 : 0, a1_dir: df > 0 ? 1 : 0, a1_pwm: fm ? 113 : 0, a2_level: bm ? 6 : 0, a2_dir: db > 0 ? 1 : 0, a2_pwm: bm ? 226 : 0 },
+    settings:{ steer_cap:3, pedal_level:6 }, est:{ angle: ang, deg_per_s: moving ? rate : 0 },
+    link:{ level:3, airtime_ms:21, interval_ms:41, heartbeat_s:0.4, last_send_s:0.0 },
+    car, camera:{ enabled:false, ok:false } };
+}
+const view = () => MODE === 'live' ? ST : demoState();
+
+/* ---------- car status and history ---------- */
+let frames = [], lastUpdated = 0, decel = null;
+function carStatus(c) {
+  if (!c || c.link === 'off') return { key:'off', state:'offline', icon:'circle-minus', text:t('carOff'), detail:t('detOff') };
+  if (c.link === 'offline') return { key:'nobase', state:'fault', icon:'triangle-alert', text:t('carNoBase'), detail:t('detNoBase') };
+  if (!c.endpoint) return { key:'searching', state:'starting', icon:'circle-dashed', text:t('carSearching'), detail:t('detSearching') };
+  const vals = c.values || {};
+  if (!Object.values(vals).some(v => v != null)) return { key:'waiting', state:'idle', icon:'circle-dashed', text:t('carWaiting'), detail:t('detWaiting') };
+  const age = c.age_s != null ? c.age_s : c.since_change;
+  if (age != null && age > STALE_S) return { key:'stale', state:'warning', icon:'triangle-alert', text:`${t('carStale')} · ${nf(age)} ${sec()}`, detail:'', age };
+  return { key:'live', state:'running', icon:'circle-check', text:t('carLive'), detail:'', age };
+}
+function trackCar(c) {
+  if (!c || !c.updated || c.updated === lastUpdated) return;
+  lastUpdated = c.updated;
+  const vals = c.values || {};
+  if (!Object.values(vals).some(v => v != null)) return;
+  frames.push({ at:c.updated, v:vals }); if (frames.length > 60) frames.shift();
+  const sp = vals.speed, prev = frames[frames.length-2];
+  if (sp == null) decel = null;
+  else if (prev && prev.v.speed != null && c.updated - prev.at >= 0.5) decel = (prev.v.speed - sp) / (c.updated - prev.at);
+}
+
+/* ---------- screen ---------- */
+function buildVehicle() {
+  el('rowsLoad').innerHTML = LOAD_ROWS.map(([k],i) => `<div class="rrow"><span>${t(k)}</span><span class="v" id="lr${i}">${DASH}</span><div class="bar"><i id="lb${i}"></i></div></div>`).join('');
+  const mini = (arr, pre) => arr.map(([k],i) => `<div class="mini"><div class="l">${t(k)}</div><div class="x" id="${pre}${i}">${DASH}</div></div>`).join('');
+  el('minisAir').innerHTML = mini(AIR,'ma'); el('minisSens').innerHTML = mini(SENS,'ms');
+}
+function applyStatic() {
+  const L = S.lang;
+  document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr'; document.documentElement.dataset.theme = S.theme;
+  document.body.dataset.mode = MODE;
+  document.querySelectorAll('[data-i18n]').forEach(n => { const v = T[L][n.dataset.i18n]; if (typeof v === 'string') n.textContent = v; });
+  el('modeTag').textContent = MODE === 'live' ? t('tagConsole') : t('tagDemo');
+  el('modeNote').textContent = MODE === 'live' ? t('noteLive') : t('noteDemo');
+  el('btnPause').textContent = S.paused ? t('resume') : t('pause');
+  el('hints').innerHTML = t('hints').map(([k,v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('');
+  buildVehicle(); lastRenderCar = 0;
+  [['segCar','car'],['segTheme','theme'],['segLang','lang'],['segTab','tab']].forEach(([id,key]) => el(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S[key]))));
+}
+
+function renderChips(v) {
+  const c = v.controller || {}, x = v.transmitter || {};
+  el('chipController').innerHTML = c.ok ? chip('running','circle-check', (c.name || t('controller')).slice(0,22)) : chip('idle','circle-dashed', t('notConnected'), c.note || '');
+  let tx;
+  if (x.state === 'demo') tx = chip('idle','circle-dashed', t('notNeeded'));
+  else if (x.state === 'ready') tx = chip('running','circle-check', x.dry_run ? t('dryRun') : (x.name || '').split(' ')[0] || t('transmitter'), x.note || '');
+  else if (x.state === 'resetting') tx = chip('starting','circle-dashed', t('resetting'), x.name || '');
+  else if (x.state === 'searching') tx = chip('idle','circle-dashed', t('notConnected'), x.note || '');
+  else tx = chip('idle','circle-dashed', t('notConnected'), x.note || '');
+  el('chipTx').innerHTML = tx;
+  const cs = carStatus(v.car);
+  el('chipCar').innerHTML = chip(cs.state, cs.icon, cs.text, cs.detail);
+}
+
+function renderRig(v) {
+  const cmd = v.cmd || {}, est = v.est || {}, ang = est.angle || 0, lvl = cmd.st_level || 0;
+  el('wheelRot').style.transform = `rotate(${ang}deg)`;
+  el('angle').textContent = nf(Math.abs(ang)) + '°';
+  el('angleSide').textContent = Math.abs(ang) < 1 ? t('centre') : (ang > 0 ? t('sideR') : t('sideL'));
+  el('stepsV').textContent = nf(cmd.steps_per_s || 0);
+  el('degs').textContent = '~' + nf(Math.abs(est.deg_per_s || 0)) + ' ' + t('deg');
+  el('stepsLvl').textContent = `L${nf(lvl)}${t('ofLvl')}`;
+  el('stepsBar').style.inlineSize = ((cmd.steps_per_s || 0) / 3333 * 100) + '%';
+  el('setSteer').textContent = `${t('setL')}${nf((v.settings || {}).steer_cap || 0)}`;
+  el('stepsState').innerHTML = lvl ? chip('running','activity', cmd.st_dir ? t('right') : t('left')) : chip('idle','circle-minus', t('stopped'));
+  renderLink(v);
+  renderCamera(v);
+}
+function renderLink(v) {
+  const k = v.link || {}, s = sec();
+  el('lLevel').textContent = nf(k.level ?? 0);
+  el('lAir').textContent = nf(k.airtime_ms ?? 0) + ' ' + (S.lang === 'ar' ? 'م.ث' : 'ms');
+  el('lInt').textContent = nf(k.interval_ms ?? 0) + ' ' + (S.lang === 'ar' ? 'م.ث' : 'ms');
+  el('lHb').textContent = nf(k.heartbeat_s ?? 0, 2) + ' ' + s;
+  el('lLast').textContent = k.last_send_s == null ? DASH : nf(k.last_send_s, 1) + ' ' + s;
+}
+let camGen = null;
+function renderCamera(v) {
+  const c = v.camera || {}, img = el('camImg');
+  if (MODE === 'demo') { img.hidden = true; el('camMsg').hidden = false; el('camTitle').textContent = t('noCamDemo'); el('camSrc').textContent = `${t('camSrc')}: ${t('camNone')}`; return; }
+  if (c.ok) {
+    if (camGen !== c.gen) { camGen = c.gen; img.src = '/camera.mjpg?g=' + c.gen + '&t=' + Date.now(); }
+    img.hidden = false; el('camMsg').hidden = true; el('camSrc').textContent = `${t('camSrc')}: ${nf(c.index)}`;
+  } else {
+    if (camGen !== null && !c.ok) { camGen = null; img.removeAttribute('src'); }
+    img.hidden = true; el('camMsg').hidden = false;
+    el('camTitle').textContent = c.enabled ? t('camMissing') : t('camOff'); el('camSub').textContent = c.note || t('noCamSub');
+    el('camSrc').textContent = `${t('camSrc')}: ${c.enabled ? nf(c.index) : t('camNone')}`;
+  }
+}
+
+let lastRenderCar = 0;
+function renderCar(v) {
+  const c = v.car || {}, cs = carStatus(c), vals = c.values || {}, has = cs.key === 'live' || cs.key === 'stale';
+  el('vehicle').dataset.car = cs.key === 'stale' ? 'stale' : 'live';
+  const b = el('vBasis'); b.dataset.basis = cs.key === 'live' ? 'measured' : (cs.key === 'stale' ? 'estimated' : 'unavailable');
+  b.textContent = cs.key === 'live' ? t('measuredBasis') : cs.key === 'stale' ? t('staleBasis') : t('noneBasis');
+  el('vFresh').textContent = has && cs.age != null ? t('fresh')(nf(cs.age, cs.age < 10 ? 1 : 0)) : (has ? '' : cs.detail || t('freshNone'));
+  const f = (k, d=0) => has && vals[k] != null ? nf(vals[k], d) : DASH;
+  el('rpm').textContent = f('rpm'); el('vs').textContent = f('speed'); el('cool').textContent = f('coolant');
+  el('coolBar').style.inlineSize = has && vals.coolant != null ? Math.min(100, Math.max(0, (vals.coolant-40)/80*100)) + '%' : '0%';
+  LOAD_ROWS.forEach(([,k],i) => { const x = has ? vals[k] : null; el('lr'+i).textContent = x != null ? nf(x) + '%' : DASH; el('lb'+i).style.inlineSize = x != null ? Math.min(100,Math.max(0,x)) + '%' : '0%'; });
+  AIR.forEach(([,k,u,d],i) => { el('ma'+i).innerHTML = has && vals[k] != null ? `${nf(vals[k],d)} <small>${u}</small>` : DASH; });
+  SENS.forEach(([,k,u,d],i) => { el('ms'+i).innerHTML = has && vals[k] != null ? `${nf(vals[k],d)} <small>${u}</small>` : DASH; });
+  // pedals, from the car
+  const thr = has ? vals.throttle : null, dec = has ? decel : null, brk = dec == null ? null : Math.min(100, dec/8*100);
+  el('padFuel').style.blockSize = (thr == null ? 0 : thr) + '%'; el('padFuelV').textContent = thr == null ? DASH : nf(thr) + '%';
+  el('padBrake').style.blockSize = (brk == null ? 0 : brk) + '%'; el('padBrakeV').textContent = brk == null ? DASH : nf(brk) + '%';
+  const cmd = v.cmd || {}, act = (lv, dir, pwm) => lv ? `${t('actuator')} ${dir ? t('pushing') : t('releasing')} L${nf(lv)} · ${t('pwm')} ${nf(pwm)}` : `${t('actuator')} ${t('idle')}`;
+  el('fuelV').textContent = thr == null ? DASH : nf(thr); el('fuelBar').style.inlineSize = (thr == null ? 0 : thr) + '%';
+  el('fuelLvl').textContent = act(cmd.a1_level, cmd.a1_dir, cmd.a1_pwm);
+  el('brakeV').textContent = dec == null ? DASH : nf(dec,1); el('brakeBar').style.inlineSize = (brk == null ? 0 : brk) + '%';
+  el('brakeLvl').textContent = (dec == null ? t('noBrakePid') : (dec > 1.5 ? t('braking') : t('notBraking'))) + ' · ' + act(cmd.a2_level, cmd.a2_dir, cmd.a2_pwm);
+  el('fuelBasis').dataset.basis = thr == null ? 'unavailable' : 'measured'; el('brakeBasis').dataset.basis = dec == null ? 'unavailable' : 'derived';
+  // history chart
+  const empty = el('rpmEmpty'), line = el('rpmLine'), pts = frames.filter(fr => fr.v.rpm != null);
+  if (!has || pts.length < 2) { empty.style.display = 'grid'; empty.textContent = t('waiting'); line.setAttribute('d',''); el('rpmMax').textContent = ''; el('rpmMin').textContent = ''; }
+  else {
+    empty.style.display = 'none';
+    const rp = pts.map(fr => fr.v.rpm), mx = Math.max(3000, Math.ceil(Math.max(...rp)/500)*500), off = 60 - rp.length;
+    line.setAttribute('d', rp.map((y,i) => `${i?'L':'M'}${((i+off)/59*600).toFixed(1)} ${(140 - y/mx*130 - 5).toFixed(1)}`).join(' '));
+    el('rpmMax').textContent = nf(mx); el('rpmMin').textContent = nf(0);
+  }
+}
+
+/* ---------- controls ---------- */
+function wire(id, key, fn) { el(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) fn(b.dataset.v); }); }
+function showTab(v) { S.tab = v; el('tabCar').hidden = v !== 'car'; el('tabSys').hidden = v !== 'sys'; el('segTab').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); }
+wire('segCar','car', v => { S.car = v; if (v === 'live') seedDemo(); if (v === 'none') frames = []; applyStatic(); });
+wire('segTheme','theme', v => { S.theme = v; applyStatic(); });
+wire('segLang','lang', v => { S.lang = v; applyStatic(); });
+wire('segTab','tab', showTab);
+el('btnPause').addEventListener('click', () => { S.paused = !S.paused; el('btnPause').textContent = S.paused ? t('resume') : t('pause'); });
+const post = path => fetch(path, { method:'POST', headers:{ 'X-Rasan':'1' } }).catch(() => {});
+el('btnQuit').addEventListener('click', async () => { quitting = true; await post('/api/quit'); showLost(t('quitTitle'), t('quitSub')); });
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === '1') showTab('car'); else if (k === '2') showTab('sys');
+  else if (MODE === 'live' && k === 'v') post('/api/camera_next');
+  else if (MODE === 'live' && k === 'c') post('/api/recenter');
+});
+
+/* ---------- run ---------- */
+let lastWall = performance.now();
+function tick(now) {
+  const dt = (now - lastWall)/1000; lastWall = now;
+  if (MODE === 'demo' && !S.paused) simT += dt;
+  const v = view();
+  if (v) {
+    trackCar(v.car);
+    renderRig(v);
+    if (now - lastRenderCar > 200) { lastRenderCar = now; renderChips(v); renderCar(v); }
+  }
+  requestAnimationFrame(tick);
+}
+(async function start() {
+  applyStatic(); showTab('car');
+  if (location.hash !== '#demo') { try { const r = await fetch('/api/state', { cache:'no-store' }); if (r.ok) { ST = await r.json(); setMode('live'); poll(); } } catch (e) {} }
+  if (MODE === 'demo') setMode('demo');
+  requestAnimationFrame(tick);
+})();
+
+</script>
+</body>
+</html>

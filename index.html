@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RASAN: remote driving rig</title>
+<meta name="description" content="RASAN lets an operator steer and pedal a real car from an Xbox pad over LoRa, with the car's own OBD data on the same screen. Hardware, power, wiring, the console program and how to run it.">
+<link rel="stylesheet" href="assets/tjl.css">
+<style>
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-block-start: 5rem; }
+body { margin: 0; background: var(--background); color: var(--text-primary); font-family: "Cairo", system-ui, sans-serif; font-size: calc(var(--tjl-type-ui-body) * 1.1); line-height: 1.65; }
+code, pre, .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+code { font-size: 0.86em; padding: 1px 6px; border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-sm); background: var(--surface); color: var(--text-primary); }
+pre { margin: 0; padding: var(--tjl-space-4); overflow-x: auto; border: 1px solid var(--border); border-radius: var(--tjl-radius-lg); background: var(--surface); font-size: var(--tjl-type-ui-label); line-height: 1.7; }
+pre code { padding: 0; border: 0; background: none; font-size: inherit; }
+a { color: var(--accent-text); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ic { flex-shrink: 0; vertical-align: -3px; }
+.wrap { max-inline-size: 76rem; margin-inline: auto; padding-inline: var(--tjl-space-5); }
+.skip { position: absolute; inset-inline-start: var(--tjl-space-3); inset-block-start: -4rem; z-index: 30; padding: var(--tjl-space-2) var(--tjl-space-3); background: var(--surface-raised); border-radius: var(--tjl-radius-md); }
+.skip:focus { inset-block-start: var(--tjl-space-3); }
+
+/* top bar */
+.bar { position: sticky; inset-block-start: 0; z-index: 20; background: color-mix(in oklab, var(--background) 86%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border-subtle); }
+.bar .wrap { display: flex; align-items: center; gap: var(--tjl-space-4); min-block-size: 3.5rem; }
+.brand { display: flex; align-items: center; gap: var(--tjl-space-3); text-decoration: none; color: var(--text-primary); font-weight: 700; }
+.brand img { block-size: 20px; inline-size: auto; }
+[data-theme="dark"] .logo-light, [data-theme="light"] .logo-dark { display: none; }
+.nav { margin-inline-start: auto; display: flex; gap: var(--tjl-space-1); overflow-x: auto; scrollbar-width: none; }
+.nav a { white-space: nowrap; text-decoration: none; color: var(--text-secondary); font-size: var(--tjl-type-ui-label); font-weight: 600; padding: var(--tjl-space-1-5) var(--tjl-space-2-5); border-radius: var(--tjl-radius-pill); }
+.nav a:hover { color: var(--text-primary); background: var(--state-hover); }
+@media (max-width: 62rem) { .nav { display: none; } .bar .tjl-segmented { margin-inline-start: auto; } }
+
+/* hero */
+.hero { padding-block: var(--tjl-space-16) var(--tjl-space-10); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--tjl-space-10); align-items: center; }
+.eyebrow { display: inline-flex; align-items: center; gap: var(--tjl-space-2); color: var(--accent-text); font-size: var(--tjl-type-ui-label); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+h1 { margin: var(--tjl-space-3) 0 var(--tjl-space-4); font-size: calc(var(--tjl-type-slide-headline) * 0.95); line-height: 1.02; font-weight: 700; letter-spacing: -0.02em; }
+h1 span { color: var(--text-secondary); font-weight: 600; }
+.lede { margin: 0 0 var(--tjl-space-6); max-inline-size: 34rem; color: var(--text-secondary); font-size: calc(var(--tjl-type-ui-section-title) * 1.2); }
+.cta { display: flex; flex-wrap: wrap; gap: var(--tjl-space-3); }
+.tjl-button { text-decoration: none; display: inline-flex; align-items: center; gap: var(--tjl-space-2); }
+.frame { border: 1px solid var(--border); border-radius: var(--tjl-radius-xl); background: var(--surface); box-shadow: var(--shadow-raised); overflow: hidden; }
+.frame .dots { display: flex; gap: 6px; padding: var(--tjl-space-2-5) var(--tjl-space-3); border-bottom: 1px solid var(--border-subtle); background: var(--background-subtle); }
+.frame .dots i { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--border); }
+.frame img { display: block; inline-size: 100%; block-size: auto; }
+@media (max-width: 62rem) { .hero { grid-template-columns: minmax(0, 1fr); padding-block-start: var(--tjl-space-10); } }
+.band { margin-block-end: var(--tjl-space-16); }
+
+/* layout with contents */
+.layout { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: var(--tjl-space-10); align-items: start; }
+.toc { position: sticky; inset-block-start: 5rem; display: grid; gap: 2px; font-size: var(--tjl-type-ui-label); }
+.toc b { color: var(--text-secondary); font-weight: 600; margin-block-end: var(--tjl-space-2); }
+.toc a { text-decoration: none; color: var(--text-secondary); padding: var(--tjl-space-1) var(--tjl-space-3); border-inline-start: 2px solid var(--border-subtle); }
+.toc a:hover { color: var(--text-primary); }
+.toc a[aria-current="true"] { color: var(--text-primary); border-inline-start-color: var(--accent-ink); font-weight: 600; }
+@media (max-width: 62rem) { .layout { grid-template-columns: minmax(0, 1fr); } .toc { display: none; } }
+
+section.sec { padding-block-end: var(--tjl-space-16); }
+.sec h2 { margin: var(--tjl-space-2) 0 var(--tjl-space-3); font-size: calc(var(--tjl-type-ui-page-title) * 1.35); line-height: 1.2; letter-spacing: -0.01em; }
+.sec h3 { margin: var(--tjl-space-8) 0 var(--tjl-space-2); font-size: calc(var(--tjl-type-ui-section-title) * 1.1); }
+.sec p { margin: 0 0 var(--tjl-space-3); max-inline-size: 46rem; }
+.sec p.sub, .muted { color: var(--text-secondary); }
+.sec ul.plain { margin: 0 0 var(--tjl-space-3); padding-inline-start: 1.2rem; max-inline-size: 46rem; }
+.sec ul.plain li { margin-block-end: var(--tjl-space-1-5); }
+.num { color: var(--text-secondary); font-weight: 600; font-size: var(--tjl-type-ui-label); letter-spacing: 0.06em; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--tjl-space-4); margin-block: var(--tjl-space-5); }
+.card { padding: var(--tjl-space-5); border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-xl); background: var(--surface); display: grid; gap: var(--tjl-space-2); align-content: start; }
+.card .ico { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--tjl-radius-md); background: var(--background-subtle); border: 1px solid var(--border-subtle); color: var(--accent-text); }
+.card h3 { margin: var(--tjl-space-1) 0 0; font-size: calc(var(--tjl-type-ui-section-title) * 1.1); }
+.card p { margin: 0; color: var(--text-secondary); font-size: var(--tjl-type-ui-body); }
+
+/* diagram */
+.diagram { border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-xl); background: var(--surface); padding: var(--tjl-space-4); margin-block: var(--tjl-space-5); }
+.diagram svg { display: block; inline-size: 100%; block-size: auto; }
+.diagram .n rect { fill: var(--background-subtle); stroke: var(--border); }
+.diagram .n.hot rect { stroke: var(--accent-ink); }
+.diagram text { fill: var(--text-primary); font-family: "Cairo", system-ui, sans-serif; font-size: var(--tjl-type-ui-body); font-weight: 600; text-anchor: middle; }
+.diagram text.s { fill: var(--text-secondary); font-size: var(--tjl-type-ui-label); font-weight: 500; }
+.diagram text.lane { text-anchor: start; fill: var(--text-secondary); font-size: var(--tjl-type-ui-label); font-weight: 700; letter-spacing: 0.06em; }
+.diagram .a { stroke: var(--accent-ink); stroke-width: 2; fill: none; }
+.diagram .b { stroke: var(--information); stroke-width: 2; fill: none; }
+.diagram .head-a { fill: var(--accent-ink); } .diagram .head-b { fill: var(--information); }
+.diagram .wave { stroke-dasharray: 4 5; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--tjl-space-5); margin-block-start: var(--tjl-space-3); color: var(--text-secondary); font-size: var(--tjl-type-ui-label); }
+.legend i { display: inline-block; inline-size: 1.4rem; block-size: 0; border-top: 2px solid; vertical-align: middle; margin-inline-end: var(--tjl-space-2); }
+
+/* steps */
+ol.steps { list-style: none; counter-reset: s; margin: var(--tjl-space-4) 0; padding: 0; display: grid; gap: var(--tjl-space-3); max-inline-size: 46rem; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: var(--tjl-space-3); }
+ol.steps li::before { content: counter(s); display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); font-weight: 700; font-size: var(--tjl-type-ui-label); }
+ol.steps b { display: block; }
+ol.steps span { color: var(--text-secondary); font-size: var(--tjl-type-ui-body); }
+
+/* tables */
+.tblwrap { overflow-x: auto; margin-block: var(--tjl-space-3) var(--tjl-space-5); border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-lg); background: var(--surface); }
+.tbl { inline-size: 100%; border-collapse: collapse; font-size: var(--tjl-type-ui-body); }
+.tbl th { text-align: start; padding: var(--tjl-space-2-5) var(--tjl-space-4); color: var(--text-secondary); font-weight: 600; font-size: var(--tjl-type-ui-label); background: var(--background-subtle); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tbl td { padding: var(--tjl-space-2-5) var(--tjl-space-4); border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl td:first-child { font-weight: 600; white-space: nowrap; }
+.tbl td.mono { font-size: var(--tjl-type-ui-label); color: var(--text-secondary); }
+.tag { font-size: var(--tjl-type-ui-meta); font-weight: 600; padding: 1px 8px; border: 1px solid var(--border); border-radius: var(--tjl-radius-pill); color: var(--text-secondary); margin-inline-start: var(--tjl-space-1-5); }
+
+/* screenshots */
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(21rem, 1fr)); gap: var(--tjl-space-5); margin-block: var(--tjl-space-5); }
+.shot { margin: 0; border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-xl); background: var(--surface); overflow: hidden; }
+.shot img { display: block; inline-size: 100%; block-size: auto; border-bottom: 1px solid var(--border-subtle); }
+.shot figcaption { display: grid; gap: 2px; padding: var(--tjl-space-3) var(--tjl-space-4); font-size: var(--tjl-type-ui-body); }
+.shot figcaption span { color: var(--text-secondary); font-size: var(--tjl-type-ui-label); }
+
+/* open items */
+ul.todos { list-style: none; margin: var(--tjl-space-4) 0; padding: 0; display: grid; gap: var(--tjl-space-3); }
+li.todo { display: grid; grid-template-columns: 6.2rem 1fr; gap: var(--tjl-space-4); align-items: start; padding: var(--tjl-space-4); border: 1px solid var(--border-subtle); border-radius: var(--tjl-radius-lg); background: var(--surface); }
+li.todo p { margin: 2px 0 0; color: var(--text-secondary); font-size: var(--tjl-type-ui-body); }
+@media (max-width: 40rem) { li.todo { grid-template-columns: minmax(0, 1fr); } }
+
+.note { display: flex; gap: var(--tjl-space-3); align-items: flex-start; padding: var(--tjl-space-4); border: 1px solid var(--border); border-inline-start: 3px solid var(--accent-ink); border-radius: var(--tjl-radius-lg); background: var(--surface); margin-block: var(--tjl-space-4); max-inline-size: 46rem; }
+.note.warn { border-inline-start-color: var(--warning); }
+.note p { margin: 0; font-size: var(--tjl-type-ui-body); }
+
+footer.site { border-top: 1px solid var(--border-subtle); padding-block: var(--tjl-space-8); color: var(--text-secondary); font-size: var(--tjl-type-ui-label); }
+footer.site .wrap { display: flex; flex-wrap: wrap; gap: var(--tjl-space-3) var(--tjl-space-6); align-items: center; }
+footer.site .sp { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#overview">Skip to content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top" id="top">
+      <img class="logo-dark" src="assets/logo/tjl-mark-mint.svg" alt="">
+      <img class="logo-light" src="assets/logo/tjl-mark-graphite.svg" alt="">
+      <span>RASAN</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#how">How it works</a><a href="#console">Console</a><a href="#car-data">Car data</a><a href="#control">Control link</a><a href="#hardware">Hardware</a><a href="#power">Power</a><a href="#wiring">Wiring</a><a href="#run">Run it</a><a href="#open">Open items</a>
+    </nav>
+    <div class="tjl-segmented" id="segTheme" role="group" aria-label="Theme">
+      <button type="button" data-v="dark" aria-pressed="true">Dark</button>
+      <button type="button" data-v="light" aria-pressed="false">Light</button>
+    </div>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <span class="eyebrow"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/> <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/> <circle cx="12" cy="12" r="2"/> <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/> <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> Remote driving rig</span>
+      <h1>RASAN <span>drives a real car from a desk.</span></h1>
+      <p class="lede">An operator steers and works the pedals with an Xbox pad. The commands travel over LoRa to a rig bolted into the car. The car's own OBD data comes back on the same screen.</p>
+      <div class="cta">
+        <a class="tjl-button tjl-button--primary" href="downloads/RASAN_Console.zip"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/> <polyline points="7 10 12 15 17 10"/> <line x1="12" x2="12" y1="15" y2="3"/></svg> Download the console</a>
+        <a class="tjl-button tjl-button--secondary" href="#how">See how it works</a>
+      </div>
+    </div>
+    <div class="frame">
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <img src="assets/shots/car-dark.png" alt="The RASAN console showing live car data: engine speed, vehicle speed, coolant, throttle and load. Demo values.">
+    </div>
+  </div>
+
+  <ul class="tjl-readout band" aria-label="At a glance">
+    <li class="tjl-readout__item"><span class="tjl-readout__label">Control link</span><span class="tjl-readout__value">LoRa, 3 bytes</span></li>
+    <li class="tjl-readout__item"><span class="tjl-readout__label">Steering</span><span class="tjl-readout__value">3 N·m stepper</span></li>
+    <li class="tjl-readout__item"><span class="tjl-readout__label">Pedals</span><span class="tjl-readout__value">2 &times; 750 N</span></li>
+    <li class="tjl-readout__item"><span class="tjl-readout__label">Supply</span><span class="tjl-readout__value">One 24 V source</span></li>
+    <li class="tjl-readout__item"><span class="tjl-readout__label">Car data</span><span class="tjl-readout__value">OBD-II, read only</span></li>
+    <li class="tjl-readout__item"><span class="tjl-readout__label">Screen</span><span class="tjl-readout__value">One program</span></li>
+  </ul>
+
+  <div class="layout">
+    <nav class="toc" aria-label="On this page"><b>On this page</b>
+      <a href="#overview">Overview</a><a href="#how">How it works</a><a href="#console">The console</a><a href="#car-data">Car data</a><a href="#control">Control link</a><a href="#hardware">Hardware</a><a href="#power">Power</a><a href="#wiring">Wiring</a><a href="#run">Run it</a><a href="#open">Open items</a><a href="#safety">Safety</a><a href="#repo">Repository</a>
+    </nav>
+
+    <div>
+<section class="sec" id="overview">
+  <span class="num">01</span>
+  <h2>Overview</h2>
+  <p>RASAN is a remote console for a steering and pedal rig. A stepper motor turns the wheel. Two linear actuators press the fuel and brake pedals. A radio link carries the operator's commands to the rig, and a second link brings the car's own readings back.</p>
+  <div class="cards">
+    <div class="card"><span class="ico"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/> <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/> <circle cx="12" cy="12" r="2"/> <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/> <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg></span><h3>Commands out</h3><p>An Xbox pad becomes a 3-byte packet: steering, fuel and brake, each with a direction and one of seven speeds. A check code guards every packet.</p></div>
+    <div class="card"><span class="ico"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4"/> <path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span><h3>Car data back</h3><p>An OBD-II adapter feeds a car unit that sends engine speed, vehicle speed, coolant, throttle and more to a base station by LoRa.</p></div>
+    <div class="card"><span class="ico"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/> <rect width="6" height="6" x="9" y="9" rx="1"/> <path d="M15 2v2"/> <path d="M15 20v2"/> <path d="M2 15h2"/> <path d="M2 9h2"/> <path d="M20 15h2"/> <path d="M20 9h2"/> <path d="M9 2v2"/> <path d="M9 20v2"/></svg></span><h3>One program</h3><p>The console reads the pad, drives the transmitter, reads the base station and shows the camera, all on one screen. The pad, the Arduino and the camera are optional.</p></div>
+    <div class="card"><span class="ico"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span><h3>One supply</h3><p>A single 24 V source powers the steering motor directly and feeds 12 V and 5 V converters for the actuators and the logic.</p></div>
+  </div>
+</section>
+
+<section class="sec" id="how">
+  <span class="num">02</span>
+  <h2>How it works</h2>
+  <p>Two paths run at the same time. The control path goes from the operator to the car. The data path goes from the car back to the operator.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 960 330" role="img" aria-label="Control path: Xbox pad, console, transmitter, LoRa, receiver, steering and pedals. Data path: OBD-II adapter, car unit, LoRa, base station, Wi-Fi, console.">
+      <defs>
+        <marker id="ha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="head-a"/></marker>
+        <marker id="hb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="head-b"/></marker>
+      </defs>
+      <text class="lane" x="20" y="26">CONTROL PATH</text>
+      <g class="n"><rect x="20" y="44" width="160" height="64" rx="10"/><text x="100" y="72">Xbox pad</text><text class="s" x="100" y="92">operator</text></g>
+      <g class="n hot"><rect x="215" y="44" width="160" height="64" rx="10"/><text x="295" y="72">Console</text><text class="s" x="295" y="92">laptop program</text></g>
+      <g class="n"><rect x="410" y="44" width="160" height="64" rx="10"/><text x="490" y="72">Transmitter</text><text class="s" x="490" y="92">USB board + radio</text></g>
+      <g class="n"><rect x="605" y="44" width="160" height="64" rx="10"/><text x="685" y="72">Receiver</text><text class="s" x="685" y="92">board + radio</text></g>
+      <g class="n"><rect x="800" y="44" width="140" height="64" rx="10"/><text x="870" y="72">Rig</text><text class="s" x="870" y="92">wheel + 2 pedals</text></g>
+      <path class="a" d="M180 76 H213" marker-end="url(#ha)"/>
+      <path class="a" d="M375 76 H408" marker-end="url(#ha)"/>
+      <path class="a wave" d="M570 76 H603" marker-end="url(#ha)"/>
+      <path class="a" d="M765 76 H798" marker-end="url(#ha)"/>
+      <text class="s" x="587" y="38">LoRa</text>
+
+      <text class="lane" x="20" y="176">DATA PATH</text>
+      <g class="n hot"><rect x="215" y="206" width="160" height="64" rx="10"/><text x="295" y="234">Console</text><text class="s" x="295" y="254">Car tab</text></g>
+      <g class="n"><rect x="410" y="206" width="160" height="64" rx="10"/><text x="490" y="234">Base station</text><text class="s" x="490" y="254">radio + own Wi-Fi</text></g>
+      <g class="n"><rect x="605" y="206" width="160" height="64" rx="10"/><text x="685" y="234">Car unit</text><text class="s" x="685" y="254">board + radio</text></g>
+      <g class="n"><rect x="800" y="206" width="140" height="64" rx="10"/><text x="870" y="234">OBD-II adapter</text><text class="s" x="870" y="254">in the car</text></g>
+      <path class="b" d="M798 238 H767" marker-end="url(#hb)"/>
+      <path class="b wave" d="M603 238 H572" marker-end="url(#hb)"/>
+      <path class="b" d="M408 238 H377" marker-end="url(#hb)"/>
+      <text class="s" x="783" y="298">Bluetooth LE</text>
+      <text class="s" x="587" y="298">LoRa 869.525 MHz</text>
+      <text class="s" x="392" y="298">Wi-Fi</text>
+    </svg>
+    <div class="legend"><span><i style="border-color: var(--accent-ink)"></i>Commands: pad to pedals and wheel</span><span><i style="border-color: var(--information)"></i>Readings: car to screen</span></div>
+  </div>
+  <ol class="steps">
+    <li><div><b>The pad is read.</b><span>The console reads the left stick, triggers and buttons about 60 times a second and turns them into one command per axis.</span></div></li>
+    <li><div><b>A packet is built and sent.</b><span>Three bytes: steering, fuel, brake, plus a check code. A changed command is sent twice, an idle one repeats as a heartbeat so the receiver knows the link is alive.</span></div></li>
+    <li><div><b>The rig acts.</b><span>The receiver turns the steering motor with timed pulses and drives each actuator with PWM. If packets stop, it stops.</span></div></li>
+    <li><div><b>The car answers in its own way.</b><span>The car unit asks the OBD adapter for a short list of readings and sends them by LoRa every few seconds. The base station serves them on a dashboard, and the console reads that dashboard.</span></div></li>
+  </ol>
+  <div class="note warn"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/></svg><p><b>The rig has no position sensors and the receiver sends nothing back.</b> The wheel angle on screen is estimated from the commands that were sent. Pedal readings come from the car, not from the actuators.</p></div>
+</section>
+
+<section class="sec" id="console">
+  <span class="num">03</span>
+  <h2>The console</h2>
+  <p>One program, one window. It starts without the pad, the Arduino or the camera, shows what is missing in the header and picks each one up when it appears.</p>
+  <ul class="plain">
+    <li><b>Car tab:</b> engine speed with its history, vehicle speed, coolant, throttle and load, air and fuel, sensors and supply. A missing value is a dash, never a zero.</li>
+    <li><b>Car control tab:</b> the estimated wheel, the pedals from the car's throttle and speed drop, and the commanded steering speed and actuator levels.</li>
+    <li><b>Always visible:</b> the camera panel, the link readout (level, airtime, interval, heartbeat, last send) and the key hints.</li>
+    <li><b>Both themes and two languages:</b> dark and light, English and Arabic with the layout mirrored and Arabic-Indic digits.</li>
+    <li><b>Demo mode:</b> open the page with <code>#demo</code> and it runs on its own with labelled, illustrative values.</li>
+  </ul>
+  <div class="shots"><figure class="shot"><a href="assets/shots/car-dark.png"><img src="assets/shots/car-dark.png" alt="Car tab" loading="lazy"></a><figcaption><b>Car tab</b><span>Everything the car's OBD link reports. Values here are illustrative demo data.</span></figcaption></figure><figure class="shot"><a href="assets/shots/control-dark.png"><img src="assets/shots/control-dark.png" alt="Car control tab" loading="lazy"></a><figcaption><b>Car control tab</b><span>Estimated wheel, pedals from the car, commanded steering.</span></figcaption></figure><figure class="shot"><a href="assets/shots/car-light.png"><img src="assets/shots/car-light.png" alt="Light theme" loading="lazy"></a><figcaption><b>Light theme</b><span>Dark is the default; light is equally complete.</span></figcaption></figure><figure class="shot"><a href="assets/shots/car-arabic.png"><img src="assets/shots/car-arabic.png" alt="Arabic, right to left" loading="lazy"></a><figcaption><b>Arabic, right to left</b><span>The whole screen mirrors, with Arabic-Indic digits.</span></figcaption></figure><figure class="shot"><a href="assets/shots/car-waiting.png"><img src="assets/shots/car-waiting.png" alt="Waiting for the car" loading="lazy"></a><figcaption><b>Waiting for the car</b><span>No data yet: dashes, never zeros.</span></figcaption></figure><figure class="shot"><a href="assets/shots/live-start.png"><img src="assets/shots/live-start.png" alt="Live start, no hardware" loading="lazy"></a><figcaption><b>Live start, no hardware</b><span>As the program opens with no pad, Arduino or car data. It still runs.</span></figcaption></figure></div>
+</section>
+
+<section class="sec" id="car-data">
+  <span class="num">04</span>
+  <h2>Car data</h2>
+  <p>The adapter plugs into the car's OBD-II port and the car unit reads it. The base station receives the frames and hosts a dashboard on its own Wi-Fi network. The console reads that dashboard from the laptop, so the laptop joins the base station's network first. The network is named <code>TJL-RASAN</code> and the dashboard is at <code>http://192.168.4.1</code>. The default password is in the manual.</p>
+  <h3>What is shown</h3>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Measurement</th><th scope='col'>OBD PID</th><th scope='col'>Unit</th></tr></thead><tbody><tr><td>Engine speed</td><td class="mono">0x0C</td><td>rpm</td></tr><tr><td>Vehicle speed</td><td class="mono">0x0D</td><td>km/h</td></tr><tr><td>Coolant</td><td class="mono">0x05</td><td>°C</td></tr><tr><td>Throttle</td><td class="mono">0x11</td><td>%</td></tr><tr><td>Rel. throttle</td><td class="mono">0x45</td><td>%</td></tr><tr><td>Engine load</td><td class="mono">0x04</td><td>%</td></tr><tr><td>Fuel level</td><td class="mono">0x2F</td><td>%</td></tr><tr><td>Manifold</td><td class="mono">0x0B</td><td>kPa</td></tr><tr><td>Intake air</td><td class="mono">0x0F</td><td>°C</td></tr><tr><td>Short trim</td><td class="mono">0x06</td><td>%</td></tr><tr><td>Long trim</td><td class="mono">0x07</td><td>%</td></tr><tr><td>Timing</td><td class="mono">0x0E</td><td>°</td></tr><tr><td>Abs. load</td><td class="mono">0x43</td><td>%</td></tr><tr><td>O2 sensor 1</td><td class="mono">0x14</td><td>V</td></tr><tr><td>O2 sensor 2</td><td class="mono">0x15</td><td>V</td></tr><tr><td>Ambient</td><td class="mono">0x46</td><td>°C</td></tr><tr><td>Evap purge</td><td class="mono">0x2E</td><td>%</td></tr><tr><td>ECU voltage</td><td class="mono">0x42</td><td>V</td></tr><tr><td>OBD supply</td><td class="mono">adapter</td><td>V</td></tr></tbody></table></div>
+  <h3>What the console says about it</h3>
+  <ul class="plain">
+    <li><b>Live:</b> values are arriving.</li>
+    <li><b>Stale:</b> nothing has changed for more than 15 seconds. The last values stay, dimmed.</li>
+    <li><b>Waiting for the car:</b> the base station answers but has no measurements yet.</li>
+    <li><b>No base station:</b> the laptop cannot reach the dashboard. Join the Wi-Fi network.</li>
+  </ul>
+  <h3>The radio link</h3>
+  <p>The car-to-base link runs on 869.525 MHz (EU868 profile, 125 kHz bandwidth, spreading factor 8) with AES-128-CCM encryption. A frame arrives about every 2 seconds in the balanced profile or every 5 seconds in the long-range profile.</p>
+  <div class="note warn"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/></svg><p><b>Not a safety signal.</b> Values can be seconds old or missing. The link is read only and never clears fault codes.</p></div>
+  <p class="sub">The Bluetooth adapter has no pairing PIN. Do not pair it in the phone's settings; connect from an app, and close that app before the car unit tries to connect, because the adapter takes one connection at a time.</p>
+</section>
+
+<section class="sec" id="control">
+  <span class="num">05</span>
+  <h2>Control link</h2>
+  <h3>The packet</h3>
+  <p>Every packet is three bytes. The top two bits of each byte say which byte it is, and a 4-bit check code is split across bytes 1 and 2, so a packet that arrives damaged is dropped, not obeyed. Level 0 means stop.</p>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Byte</th><th scope='col'>Bits 7-6</th><th scope='col'>Bit 5</th><th scope='col'>Bits 4-2</th><th scope='col'>Bits 1-0</th></tr></thead><tbody><tr><td>0</td><td><code>00</code></td><td>steering direction (1 = right)</td><td>steering level 0-7</td><td>Back (bit 1), Start (bit 0)</td></tr><tr><td>1</td><td><code>01</code></td><td>fuel actuator direction (1 = push)</td><td>fuel level 0-7</td><td>check bits 3-2</td></tr><tr><td>2</td><td><code>10</code></td><td>brake actuator direction (1 = push)</td><td>brake level 0-7</td><td>check bits 1-0</td></tr></tbody></table></div>
+  <h3>The pad</h3>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Control</th><th scope='col'>Does</th></tr></thead><tbody><tr><td>Left stick, X axis</td><td>Steer left or right. Deflection sets the speed, up to the steering speed cap</td></tr><tr><td>RT / RB</td><td>Fuel actuator: push / release</td></tr><tr><td>LT / LB</td><td>Brake actuator: push / release</td></tr><tr><td>X / B</td><td>Steering speed cap up / down</td></tr><tr><td>Y / A</td><td>Pedal speed up / down</td></tr><tr><td>BACK</td><td>Pedal sequence and undo (runs at full speed)</td></tr><tr><td>START</td><td>Protection: pulls both actuators back to their start</td></tr><tr><td>L3, or C on the keyboard</td><td>Re-centre the wheel estimate</td></tr><tr><td>V</td><td>Next camera</td></tr></tbody></table></div>
+  <h3>Radio levels</h3>
+  <p>Both radios must be set to the same level. Higher levels are faster but reach less far. The packet interval is the airtime plus a 20 ms guard. When nothing changes, the last packet repeats as a heartbeat every two intervals, and at least every 0.4 s, so the receiver knows the link is alive.</p>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Level</th><th scope='col'>Spreading</th><th scope='col'>Bandwidth</th><th scope='col'>Coding</th><th scope='col'>Airtime (3 bytes)</th><th scope='col'>Packet interval</th><th scope='col'>Heartbeat</th></tr></thead><tbody><tr><td>0 <span class='tag'>default</span></td><td>SF11</td><td>125 kHz</td><td>4/8</td><td>332 ms</td><td>352 ms</td><td>0.70 s</td></tr><tr><td>1</td><td>SF11</td><td>250 kHz</td><td>4/5</td><td>166 ms</td><td>186 ms</td><td>0.40 s</td></tr><tr><td>2</td><td>SF11</td><td>500 kHz</td><td>4/5</td><td>83 ms</td><td>103 ms</td><td>0.40 s</td></tr><tr><td>3</td><td>SF8</td><td>250 kHz</td><td>4/5</td><td>21 ms</td><td>41 ms</td><td>0.40 s</td></tr><tr><td>4</td><td>SF8</td><td>500 kHz</td><td>4/6</td><td>10 ms</td><td>30 ms</td><td>0.40 s</td></tr><tr><td>5</td><td>SF7</td><td>500 kHz</td><td>4/6</td><td>7 ms</td><td>27 ms</td><td>0.40 s</td></tr></tbody></table></div>
+  <h3>Speed levels</h3>
+  <p>Each of the three axes has seven speeds. The pad's X and B buttons set the steering cap and Y and A set the pedal speed. The fuel actuator is limited to half the requested speed on the rig.</p>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Level</th><th scope='col'>Steering steps/s</th><th scope='col'>Motor speed at 1/8 microstep</th><th scope='col'>Fuel PWM (50 %)</th><th scope='col'>Brake PWM (100 %)</th></tr></thead><tbody><tr><td>1</td><td>667</td><td>25 rpm</td><td>40</td><td>80</td></tr><tr><td>2</td><td>769</td><td>29 rpm</td><td>54</td><td>109</td></tr><tr><td>3</td><td>909</td><td>34 rpm</td><td>69</td><td>138</td></tr><tr><td>4</td><td>1,111</td><td>42 rpm</td><td>83</td><td>167</td></tr><tr><td>5</td><td>1,429</td><td>54 rpm</td><td>98</td><td>196</td></tr><tr><td>6</td><td>2,000</td><td>75 rpm</td><td>112</td><td>225</td></tr><tr><td>7</td><td>3,333</td><td>125 rpm</td><td>127</td><td>255</td></tr></tbody></table></div>
+</section>
+
+<section class="sec" id="hardware">
+  <span class="num">06</span>
+  <h2>Hardware</h2>
+  <p>Parts are described by what they do, so any equivalent part works.</p>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Part</th><th scope='col'>What it is</th><th scope='col'>Key figures</th></tr></thead><tbody><tr><td>Steering motor</td><td>Stepper motor</td><td>3 N·m, 3 A per phase, 1.3 &Omega;, 6.5 mH, 57 &times; 57 mm frame, 112 mm body</td></tr><tr><td>Steering driver</td><td>Stepper driver, 9-40 V class</td><td>1/8 microstep (1,600 pulses per turn), 3.0 A set, 3.2 A peak; runs from 24 V</td></tr><tr><td>Pedal actuators &times; 2</td><td>12 V linear actuators (fuel, brake)</td><td>750 N, 100 mm stroke (205 mm retracted, 305 mm extended), 10 mm/s, 20 W rated (30 W max), 4 A max, limit switches, self-locking, IP54</td></tr><tr><td>Actuator drivers &times; 2</td><td>Dual-PWM H-bridge</td><td>One PWM input per direction; 5 A branch fuse each</td></tr><tr><td>Receiver microcontroller</td><td>5 V board on the rig</td><td>Runs the steering pulses and both actuator drivers; talks to the radio over a serial port</td></tr><tr><td>Transmitter microcontroller</td><td>USB board at the laptop</td><td>Passes the 3-byte packets from the PC to the radio</td></tr><tr><td>Control radios &times; 2</td><td>LoRa modules with serial AT interface</td><td>Same level on both ends; see the control link table</td></tr><tr><td>Control antenna</td><td>433 MHz-band whip, SMA male, magnetic base</td><td>31 cm; the listing states 10 dBi, treat as nominal</td></tr><tr><td>Supply</td><td>One 24 V source</td><td>12 V buck (10 A) for the actuators, 5 V buck (1-3 A) for logic</td></tr><tr><td>Protection</td><td>Slow-blow fuses and heavy wire</td><td>10 A main, 5 A per actuator branch; 16 AWG main and trunk, 18 AWG to the actuators and the stepper</td></tr><tr><td>OBD-II Bluetooth LE adapter</td><td>Plugs into the car</td><td>Read only; no pairing PIN, one connection at a time</td></tr><tr><td>Car unit</td><td>Dual-core 240 MHz microcontroller with Wi-Fi, BLE, 16 MB flash</td><td>Reads the adapter over BLE and sends frames by LoRa</td></tr><tr><td>Base station</td><td>Same class of board, at the laptop</td><td>LoRa receiver; serves the dashboard over its own Wi-Fi network</td></tr><tr><td>Camera</td><td>USB camera (optional)</td><td>Shown in the console's camera panel, 640 &times; 480</td></tr></tbody></table></div>
+</section>
+
+<section class="sec" id="power">
+  <span class="num">07</span>
+  <h2>Power</h2>
+  <p>One 24 V source feeds everything. The steering motor runs from 24 V directly. A 12 V converter feeds both actuators and a 5 V converter feeds the logic. At 24 V the motor keeps full torque up to about 235 rpm, well above the 125 rpm the top steering level asks for.</p>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Situation</th><th scope='col'>Power at 24 V</th><th scope='col'>Current at 24 V</th></tr></thead><tbody><tr><td>Idle (stepper holding, logic on)</td><td>&asymp; 26 W</td><td>&asymp; 1.1 A</td></tr><tr><td>Steering moving + one pedal moving</td><td>&asymp; 73 W</td><td>&asymp; 3.1 A</td></tr><tr><td>Steering moving + both pedals moving</td><td>&asymp; 95 W</td><td>&asymp; 4.0 A</td></tr><tr><td>Worst case: both actuators at their 4 A maximum</td><td>&asymp; 158 W</td><td>&asymp; 6.6 A</td></tr></tbody></table></div>
+  <ul class="plain">
+    <li>The stepper holds at about 23 W (1 A) and is budgeted at 48 W while moving.</li>
+    <li>Use a 10 A converter for 12 V and a 1-3 A converter for 5 V.</li>
+    <li>Fit a 10 A slow-blow fuse on the 24 V main and a 5 A slow-blow fuse in each actuator branch. Use 16 AWG for the main and trunk, 18 AWG to the actuators and the stepper.</li>
+  </ul>
+</section>
+
+<section class="sec" id="wiring">
+  <span class="num">08</span>
+  <h2>Wiring</h2>
+  <p>The receiver board connects like this. Keep all grounds common.</p>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Signal</th><th scope='col'>Receiver pin</th><th scope='col'>Goes to</th></tr></thead><tbody><tr><td>Radio, module TXD</td><td>7 (serial RX)</td><td>Radio module</td></tr><tr><td>Radio, module RXD</td><td>8 (serial TX)</td><td>Radio module, wired directly (see open items)</td></tr><tr><td>Stepper pulse (PUL&minus;)</td><td>2</td><td>Stepper driver; PUL+ to the 5 V rail</td></tr><tr><td>Stepper direction (DIR&minus;)</td><td>4</td><td>Stepper driver; DIR+ to the 5 V rail</td></tr><tr><td>Stepper enable (ENA&minus;)</td><td>A2</td><td>Stepper driver; ENA+ to the 5 V rail</td></tr><tr><td>Fuel actuator, push / release PWM</td><td>3 / 5</td><td>Actuator 1 driver (RPWM / LPWM)</td></tr><tr><td>Brake actuator, push / release PWM</td><td>6 / 9</td><td>Actuator 2 driver (RPWM / LPWM)</td></tr><tr><td>Grounds</td><td>GND</td><td>Common ground for supply, drivers, radio and microcontroller</td></tr></tbody></table></div>
+  <p class="sub">The transmitter is a separate USB board. It talks to the PC at 115200 baud and to its radio at 9600 baud. The ESP32 version of the transmitter runs at 3.3 V, so its radio needs no divider.</p>
+</section>
+
+<section class="sec" id="run">
+  <span class="num">09</span>
+  <h2>Run it</h2>
+  <ol class="steps">
+    <li><div><b>Install Python 3.10 to 3.13.</b><span>Tick the &ldquo;py launcher&rdquo; option. Python 3.14 is too new for pygame.</span></div></li>
+    <li><div><b>Unzip the download and double-click <code>Run_RASAN_Console.bat</code>.</b><span>The first run installs three packages. After that it starts in seconds and opens the console in its own window.</span></div></li>
+    <li><div><b>For car data, join the base station's Wi-Fi.</b><span>The laptop has no internet while it is on that network. Power the base station from a charger, not from the laptop's USB port, or tell the console to ignore its port.</span></div></li>
+    <li><div><b>Plug in the pad and the transmitter whenever you are ready.</b><span>They are picked up on their own. Use Quit or Ctrl+C to stop; a stop command goes to the car first.</span></div></li>
+  </ol>
+  <p>From a terminal in the <code>console</code> folder:</p>
+  <pre><code>python rasan_console.py --fake-car --dry-run      # try the screen with no hardware at all
+python base_station.py --probe --out probe.txt     # list what the base station dashboard offers
+python base_station.py --watch                     # print the car values as they change</code></pre>
+  <h3>Options</h3>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Option</th><th scope='col'>Does</th></tr></thead><tbody><tr><td><code>--dry-run</code></td><td>Never open a serial port; the console behaves as if a transmitter were ready</td></tr><tr><td><code>--fake-car</code></td><td>Made-up car data, no base station needed</td></tr><tr><td><code>--no-car-data</code></td><td>Do not read the base station</td></tr><tr><td><code>--exclude-port COM12</code></td><td>Never open this serial port (repeat for more)</td></tr><tr><td><code>--port COM5</code></td><td>Use this port for the transmitter</td></tr><tr><td><code>--camera 1</code> / <code>--no-camera</code></td><td>Start on camera 1 / no camera</td></tr><tr><td><code>--base-url http://...</code></td><td>Base station address (default http://192.168.4.1)</td></tr><tr><td><code>--web-port 8765</code> / <code>--no-browser</code></td><td>Local port of the screen / just print the address</td></tr></tbody></table></div>
+  <h3>One file for other people</h3>
+  <p>Run <code>build_exe.bat</code> on Windows. It builds <code>dist\RASAN_Console.exe</code>, a single file that carries the screen with it.</p>
+</section>
+
+<section class="sec" id="open">
+  <span class="num">10</span>
+  <h2>Open items</h2>
+  <p>What still needs a decision or a measurement before this is finished.</p>
+  <ul class="todos"><li class="todo"><span class="tjl-status" data-state="idle"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/> <path d="M13.9 21.818a10 10 0 0 1-3.8 0"/> <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/> <path d="M2.182 13.9a10 10 0 0 1 0-3.8"/> <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/> <path d="M21.818 10.1a10 10 0 0 1 0 3.8"/> <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/> <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>To do</span><div><b>Calibrate the wheel estimate</b><p>Time a full turn at a known level and set STEER_DEG_PER_S_PER_LEVEL. Until then the angle is only a guide.</p></div></li><li class="todo"><span class="tjl-status" data-state="warning"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/></svg>Check</span><div><b>Check the radio RXD pin</b><p>It is wired straight to the 5 V board. If the module is not 5 V tolerant there, add a 1 k / 2 k divider.</p></div></li><li class="todo"><span class="tjl-status" data-state="idle"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/> <path d="M13.9 21.818a10 10 0 0 1-3.8 0"/> <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/> <path d="M2.182 13.9a10 10 0 0 1 0-3.8"/> <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/> <path d="M21.818 10.1a10 10 0 0 1 0 3.8"/> <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/> <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>To do</span><div><b>Choose the battery and e-stop</b><p>Capacity, chemistry and a hardware emergency stop are not decided yet.</p></div></li><li class="todo"><span class="tjl-status" data-state="idle"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/> <path d="M13.9 21.818a10 10 0 0 1-3.8 0"/> <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/> <path d="M2.182 13.9a10 10 0 0 1 0-3.8"/> <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/> <path d="M21.818 10.1a10 10 0 0 1 0 3.8"/> <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/> <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>To do</span><div><b>Install the car unit</b><p>Until it runs, the Car tab shows &ldquo;Waiting for the car&rdquo;. Then confirm what the base station sends with the probe command.</p></div></li><li class="todo"><span class="tjl-status" data-state="warning"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/></svg>Check</span><div><b>Pedal timing</b><p>A full actuator stroke takes about 10 s at full speed and about 20 s at the 50 % fuel limit. The old sequence timers assume 5 s and 4 s.</p></div></li><li class="todo"><span class="tjl-status" data-state="warning"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/></svg>Check</span><div><b>Brake at level 1</b><p>PWM level 1 (about 3.8 V) may not move the brake under load.</p></div></li><li class="todo"><span class="tjl-status" data-state="idle"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/> <path d="M13.9 21.818a10 10 0 0 1-3.8 0"/> <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/> <path d="M2.182 13.9a10 10 0 0 1 0-3.8"/> <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/> <path d="M21.818 10.1a10 10 0 0 1 0 3.8"/> <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/> <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>To do</span><div><b>Steering chain drive</b><p>Decide whether the 3 N·m motor keeps the chain and sprocket drive.</p></div></li><li class="todo"><span class="tjl-status" data-state="idle"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/> <path d="M13.9 21.818a10 10 0 0 1-3.8 0"/> <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/> <path d="M2.182 13.9a10 10 0 0 1 0-3.8"/> <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/> <path d="M21.818 10.1a10 10 0 0 1 0 3.8"/> <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/> <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>To do</span><div><b>Camera</b><p>Test the USB camera in the console and pick the right index.</p></div></li></ul>
+</section>
+
+<section class="sec" id="safety">
+  <span class="num">11</span>
+  <h2>Safety</h2>
+  <ul class="plain">
+    <li>Test on a bench before the rig goes near a pedal or a wheel on a car. Keep the actuators clear of anyone's hands.</li>
+    <li>Quitting the console (the Quit button or Ctrl+C) sends the car three stop packets first. A radio link can still drop out, so the rig needs a hardware emergency stop that does not depend on it.</li>
+    <li>Car data is for information only. It is not an input to any safety decision.</li>
+    <li>Drive only where you are allowed to, with the car's owner's agreement.</li>
+  </ul>
+</section>
+
+<section class="sec" id="repo">
+  <span class="num">12</span>
+  <h2>Repository</h2>
+  <div class="tblwrap"><table class="tbl "><thead><tr><th scope='col'>Folder</th><th scope='col'>What is in it</th></tr></thead><tbody><tr><td><code>console/</code></td><td>The program: <code>rasan_console.py</code>, <code>base_station.py</code>, the <code>web</code> screen, and the run and build scripts</td></tr><tr><td><code>firmware/receiver</code></td><td>Sketch for the board on the rig: steering pulses, actuators, packet check</td></tr><tr><td><code>firmware/transmitter</code>, <code>transmitter_esp32</code></td><td>Sketches for the USB transmitter board (5 V board and ESP32 versions)</td></tr><tr><td><code>firmware/lora_link_test</code></td><td>Radio and wiring test for two modules, no AT commands needed</td></tr><tr><td><code>tools/battery_test.py</code></td><td>Endurance and battery test: keeps the rig driving until stopped</td></tr><tr><td><code>legacy/</code></td><td>The earlier command-line sender and the earlier pygame console</td></tr><tr><td><code>downloads/</code></td><td>RASAN_Console.zip, ready to unzip and run</td></tr><tr><td><code>assets/</code></td><td>Styles, fonts, logo and screenshots for this page</td></tr></tbody></table></div>
+</section>
+    </div>
+  </div>
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <span>RASAN remote driving rig</span><span class="sp"></span><span>Built on the TJL design system: Cairo, Lucide icons, Algorithm Mint.</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  document.getElementById('segTheme').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    root.dataset.theme = b.dataset.v;
+    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  });
+  var links = [].slice.call(document.querySelectorAll('.toc a'));
+  var map = {}; links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { links.forEach(function (a) { a.removeAttribute('aria-current'); }); map[en.target.id].setAttribute('aria-current', 'true'); }
+      });
+    }, { rootMargin: '-30% 0px -60% 0px' });
+    document.querySelectorAll('section.sec').forEach(function (s) { if (map[s.id]) io.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>
